@@ -49,3 +49,10 @@ Behaviour that mattered:
 `winuapack --headless --test tools/imports.lua --dir <folder>` lists each
 program's imports that the Win16 layer lacks. `--trace` logs every call with
 its caller's address.
+
+## One file
+
+`tools/embed.cmake` turns `scripts/` (the Lua and the fonts) into a C++ source
+file, so the program is a single executable. `boot.lua` decides what it is:
+`--program`, else its own name looked up in `winuapack.ini`'s `[games]`, else
+the launcher.

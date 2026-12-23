@@ -10,7 +10,7 @@ local K, W, G, S = 0x000000, 0xFFFFFF, 0xC0C0C0, 0x808080
 function builtin.fonts()
     local out = {}
     for _, n in ipairs({"system", "sans8", "sans10", "sans12", "sans14", "sans18", "sans24", "fixedsys"}) do
-        local d = host.read(SCRIPTS .. "/fonts/" .. n .. ".fnt")
+        local d = SCRIPTS and host.read(SCRIPTS .. "/fonts/" .. n .. ".fnt") or host.builtin("fonts/" .. n .. ".fnt")
         if d then out[#out + 1] = d end
     end
     return out

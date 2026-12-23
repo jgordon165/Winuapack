@@ -38,39 +38,42 @@ Add a game: one line in `scripts/games.lua`.
 
 ## The all-games package
 
-The **release-games** pipeline builds one zip with a folder and an executable
-for each game (Actions > release-games > the latest run > Artifacts):
+The **release-games** pipeline builds one zip with a folder for each game
+(Actions > release-games > the latest run > Artifacts):
 
 ```
-Winuapack\
-  winuapack.ini          where the original files are, for every game
-  Winuapack.exe          the launcher: all the games in one window
-  WinGames\              your original files go here
-  engine\                what the games share
-  Golf\Golf.exe
-  SkiFree\SkiFree.exe
-  ...
+winuapack.ini            for every game: where the original files are
+WinGames\                your original files go here
+Golf\Golf.exe
+SkiFree\SkiFree.exe
+Chips Challenge\Chips Challenge.exe
+...
 ```
 
-`winuapack.ini` is the one place to set the path, relative to the file's own
-folder or in full:
+Each of these is the same `winuapack.exe` under the game's name; it needs
+nothing beside it. When it starts, it looks for `winuapack.ini` beside itself,
+then in the folder above, and finds its own name there:
 
 ```ini
 [data]
+; relative to this file's folder, or a full path (D:\Games\WinGames)
 path=WinGames
-; path=..\My Old Games
-; path=D:\Games\WinGames
+
+[games]
+; executable name=original program, relative to path
+Golf=GOLF.EXE
+SkiFree=SKI.EXE
 ```
 
-Each game looks for `winuapack.ini` beside itself, then in the folder above.
-`--config <file>` names another one, and `--data <folder>` overrides it.
-`game.ini` in a game's folder says which program it runs. To build the package
-yourself:
+A renamed executable goes by its folder's name instead. As `winuapack.exe` it
+is the launcher. To build the package yourself:
 
 ```
 python tools/make_bundle.py --exe build/Release/winuapack.exe --out stage/Winuapack --zip dist/Winuapack.zip
 python tools/test_bundle.py stage/Winuapack --games <your files>
 ```
+
+## Options
 
 | Option | |
 |---|---|
@@ -81,6 +84,7 @@ python tools/test_bundle.py stage/Winuapack --games <your files>
 | `--screen WxH` | the size of the Windows desktop shown (default 640x480) |
 | `--scale N` | enlarge it |
 | `--fullscreen` | start full screen (F11 or Alt+Enter switches) |
+| `--scripts <folder>` | use a folder of scripts instead of the built-in ones (`--scripts scripts` while working on them) |
 | `--trace` | log every Windows call the game makes, and from where |
 
 **Your Windows 3.1 files are optional.** Without them the window frames are

@@ -1,5 +1,6 @@
 #include "host.h"
 #include "audio.h"
+#include "embedded.h"
 
 #include "fb.h"
 #include "formats/binreader.h"
@@ -20,6 +21,9 @@ extern "C" {
 // after windows.h
 #include <shellapi.h>
 #else
+#ifdef __APPLE__
+#include <mach-o/dyld.h>
+#endif
 #include <spawn.h>
 #include <sys/wait.h>
 #include <unistd.h>
@@ -839,6 +843,16 @@ int h_clock(lua_State* L) {
     lua_pushnumber(L, static_cast<double>(SDL_GetPerformanceCounter()) / static_cast<double>(SDL_GetPerformanceFrequency()));
     return 1;
 }
+// host.builtin(name) -> the bytes of a built-in script or font
+int h_builtin(lua_State* L) {
+    const std::string name = luaL_checkstring(L, 1);
+    for (int i = 0; i < kEmbeddedCount; ++i)
+        if (name == kEmbedded[i].name) {
+            lua_pushlstring(L, reinterpret_cast<const char*>(kEmbedded[i].data), static_cast<size_t>(kEmbedded[i].size));
+            return 1;
+        }
+    return 0;
+}
 // host.exe() -> this program's own path
 int h_exe(lua_State* L) {
 #ifdef _WIN32
@@ -849,9 +863,9 @@ int h_exe(lua_State* L) {
     std::error_code ec;
     lua_pushstring(L, fs::read_symlink("/proc/self/exe", ec).string().c_str());
 #else
-    char* p = SDL_GetBasePath();
-    lua_pushstring(L, (std::string(p ? p : "./") + "winuapack").c_str());
-    SDL_free(p);
+    char buf[4096];
+    uint32_t n = sizeof buf;
+    lua_pushstring(L, _NSGetExecutablePath(buf, &n) == 0 ? buf : "");
 #endif
     return 1;
 }
@@ -900,7 +914,7 @@ void openHostLibs(lua_State* L, HostConfig* cfg) {
         {"expanded_name", h_expanded_name}, {"packed", h_packed}, {"launch", h_launch}, {"platform", h_platform},
         {"base_path", h_base_path}, {"pref_path", h_pref_path}, {"message_box", h_message_box}, {"log", h_log},
         {"beep", h_beep}, {"wave", h_wave}, {"midi", h_midi}, {"tones", h_tones},
-        {"make_cursor", h_make_cursor}, {"exe", h_exe}, {"clock", h_clock}, {"warp", h_warp}, {nullptr, nullptr}};
+        {"make_cursor", h_make_cursor}, {"exe", h_exe}, {"builtin", h_builtin}, {"clock", h_clock}, {"warp", h_warp}, {nullptr, nullptr}};
     luaL_newlib(L, hostf);
     lua_newtable(L);
     for (size_t i = 0; i < cfg->args.size(); ++i) {

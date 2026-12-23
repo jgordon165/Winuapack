@@ -1,7 +1,8 @@
 name: release-games
 
-# One zip with every game: a folder and an executable for each, and one
-# winuapack.ini at the root that says where the original files are.
+# One zip with a folder for each game, holding winuapack.exe under the game's
+# name, and one winuapack.ini at the root: where the original files are, and
+# which one each executable plays.
 # Runs for pull requests and main, by hand, and as part of release-all.
 on:
   push:
@@ -44,4 +45,4 @@ jobs:
       with:
         name: Winuapack-games-windows-x64
         if-no-files-found: error
-        path: stage/
+        path: stage/Winuapack/
