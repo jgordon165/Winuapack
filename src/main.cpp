@@ -51,9 +51,19 @@ int main(int argc, char** argv) {
         return 1;
     }
     if (scripts.empty()) {
-        char* base = SDL_GetBasePath();
-        scripts = std::string(base ? base : "./") + "scripts";
-        SDL_free(base);
+        // beside the program, or shared by the games of a bundle: engine/ at
+        // its root, where the launcher is, one level above the games' folders
+        char* p = SDL_GetBasePath();
+        const std::string base = p ? p : "./";
+        SDL_free(p);
+        scripts = base + "scripts";
+        for (const char* dir : {"scripts", "engine/scripts", "../engine/scripts"}) {
+            SDL_RWops* f = SDL_RWFromFile((base + dir + "/main.lua").c_str(), "rb");
+            if (!f) continue;
+            SDL_RWclose(f);
+            scripts = base + dir;
+            break;
+        }
     }
 
     lua_State* L = luaL_newstate();

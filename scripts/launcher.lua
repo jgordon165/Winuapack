@@ -54,7 +54,7 @@ function launcher.start(i)
         return
     end
     local params = "--program " .. it.exe
-    if type(user.cfg.opts.data) == "string" then
+    if type(user.cfg.opts.data) == "string" or type(user.cfg.opts.config) == "string" then
         params = params .. (host.platform() == "Windows" and ' --data "' .. user.cfg.data .. '"' or " --data " .. user.cfg.data)
     end
     host.launch(host.exe(), params, "", 1)

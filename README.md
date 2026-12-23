@@ -36,10 +36,47 @@ in a window of its own.
 
 Add a game: one line in `scripts/games.lua`.
 
+## The all-games package
+
+The **release-games** pipeline builds one zip with a folder and an executable
+for each game (Actions > release-games > the latest run > Artifacts):
+
+```
+Winuapack\
+  winuapack.ini          where the original files are, for every game
+  Winuapack.exe          the launcher: all the games in one window
+  WinGames\              your original files go here
+  engine\                what the games share
+  Golf\Golf.exe
+  SkiFree\SkiFree.exe
+  ...
+```
+
+`winuapack.ini` is the one place to set the path, relative to the file's own
+folder or in full:
+
+```ini
+[data]
+path=WinGames
+; path=..\My Old Games
+; path=D:\Games\WinGames
+```
+
+Each game looks for `winuapack.ini` beside itself, then in the folder above.
+`--config <file>` names another one, and `--data <folder>` overrides it.
+`game.ini` in a game's folder says which program it runs. To build the package
+yourself:
+
+```
+python tools/make_bundle.py --exe build/Release/winuapack.exe --out stage/Winuapack --zip dist/Winuapack.zip
+python tools/test_bundle.py stage/Winuapack --games <your files>
+```
+
 | Option | |
 |---|---|
 | `--program <name>` | run one game (`--program SKI`); use it in shortcuts |
-| `--data <folder>` | your game files |
+| `--data <folder>` | your game files (instead of `winuapack.ini`'s) |
+| `--config <file>` | another `winuapack.ini` |
 | `--home <folder>` | where scores and settings go (the emulated `C:\WINDOWS`, with `ENTPACK.INI`); default: your app data folder |
 | `--screen WxH` | the size of the Windows desktop shown (default 640x480) |
 | `--scale N` | enlarge it |

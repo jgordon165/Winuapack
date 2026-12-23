@@ -3,7 +3,10 @@
 --
 -- Options:
 --   --program <name>    run one game (--program SKI); without it, the launcher
---   --data <folder>     the games' files (default: "data" beside the program)
+--   --data <folder>     the games' files (default: "data" beside the program,
+--                       or the path= in winuapack.ini, beside the program or
+--                       in the folder above it)
+--   --config <file>     another winuapack.ini
 --   --home <folder>     where the emulated C:\WINDOWS lives (ENTPACK.INI: the
 --                       scores and settings). Default: the app data folder.
 --   --fresh             start from an empty home (tests)

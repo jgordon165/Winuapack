@@ -28,6 +28,7 @@ gamedata/*
 *.bmp
 *.ini
 *.INI
+!/bundle/winuapack.ini
 *.ISO
 *.iso
 *.img
