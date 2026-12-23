@@ -64,11 +64,21 @@ target_include_directories(winuapack_formats PUBLIC src)
 winuapack_warnings(winuapack_formats)
 
 # ---- Host ------------------------------------------------------------------
+# The scripts are built into the program: a game is one executable.
+file(GLOB_RECURSE WINUAPACK_SCRIPTS CONFIGURE_DEPENDS scripts/*.lua scripts/*.fnt)
+add_custom_command(
+    OUTPUT ${CMAKE_BINARY_DIR}/embedded.cpp
+    COMMAND ${CMAKE_COMMAND} -DSCRIPTS=${CMAKE_SOURCE_DIR}/scripts -DOUT=${CMAKE_BINARY_DIR}/embedded.cpp
+            -P ${CMAKE_SOURCE_DIR}/tools/embed.cmake
+    DEPENDS ${WINUAPACK_SCRIPTS} tools/embed.cmake
+    COMMENT "Building the Lua scripts in")
 add_executable(winuapack
+    ${CMAKE_BINARY_DIR}/embedded.cpp
     src/main.cpp
     src/host.cpp
     src/audio.cpp
     src/fb.cpp)
+target_include_directories(winuapack PRIVATE src)
 target_link_libraries(winuapack PRIVATE winuapack_formats SDL2::SDL2-static SDL2::SDL2main lua_static)
 winuapack_warnings(winuapack)
 if(MSVC)
@@ -84,14 +94,6 @@ if(MINGW)
     set_target_properties(winuapack PROPERTIES WIN32_EXECUTABLE TRUE)
 endif()
 
-# Copy Lua scripts next to the binary on every build, so script edits are
-# picked up by a plain rebuild.
-add_custom_target(copy_scripts ALL
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-            ${CMAKE_SOURCE_DIR}/scripts $<TARGET_FILE_DIR:winuapack>/scripts
-    COMMENT "Copying Lua scripts")
-add_dependencies(copy_scripts winuapack)
-
 # ---- Tests -------------------------------------------------------------------
 # No Windows files are in the repository, so CI runs the data-free tests:
 # the x86 recompiler and the x87 against hand-assembled code, the file
@@ -104,20 +106,20 @@ if(WINUAPACK_TESTS)
     winuapack_warnings(winuapack_tests)
     add_test(NAME formats COMMAND winuapack_tests)
 
-    add_test(NAME recomp COMMAND winuapack --headless --scripts ${CMAKE_SOURCE_DIR}/scripts
+    add_test(NAME recomp COMMAND winuapack --headless
              --test ${CMAKE_SOURCE_DIR}/tests/lua/test_recomp.lua)
-    add_test(NAME png COMMAND winuapack --headless --scripts ${CMAKE_SOURCE_DIR}/scripts
+    add_test(NAME png COMMAND winuapack --headless
              --test ${CMAKE_SOURCE_DIR}/tests/lua/test_png.lua)
-    add_test(NAME boot COMMAND winuapack --headless --scripts ${CMAKE_SOURCE_DIR}/scripts
+    add_test(NAME boot COMMAND winuapack --headless
              --data ${CMAKE_BINARY_DIR}/no-such-folder --exit-after 1500)
     if(DEFINED ENV{WINUAPACK_DATA})
         foreach(game GOLF TP TETRIS PIPE TUTSTOMB LIFEGEN SKI TETRAVEX TRIPEAKS BLAKJAK CHESS CHIPS JEZZBALL
                      POOL SCRABOUT VD_POKER)
-            add_test(NAME game-${game} COMMAND winuapack --headless --scripts ${CMAKE_SOURCE_DIR}/scripts
+            add_test(NAME game-${game} COMMAND winuapack --headless
                      --data $ENV{WINUAPACK_DATA} --home ${CMAKE_BINARY_DIR}/test-home/${game} --fresh
                      --program ${game} --test ${CMAKE_SOURCE_DIR}/tests/lua/test_game.lua)
         endforeach()
-        add_test(NAME launcher COMMAND winuapack --headless --scripts ${CMAKE_SOURCE_DIR}/scripts
+        add_test(NAME launcher COMMAND winuapack --headless
                  --data $ENV{WINUAPACK_DATA} --home ${CMAKE_BINARY_DIR}/test-home/launcher --fresh
                  --test ${CMAKE_SOURCE_DIR}/tests/lua/test_launcher.lua)
     endif()
@@ -125,6 +127,5 @@ endif()
 
 # ---- Install (packages) --------------------------------------------------------
 install(TARGETS winuapack RUNTIME DESTINATION . COMPONENT game)
-install(DIRECTORY scripts DESTINATION . COMPONENT game)
 install(FILES README.md NOTICE.txt DESTINATION . COMPONENT game)
 install(FILES data/README.txt DESTINATION data COMPONENT game)

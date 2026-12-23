@@ -2,7 +2,9 @@
 -- the launcher that lists them.
 --
 -- Options:
---   --program <name>    run one game (--program SKI); without it, the launcher
+--   --program <name>    run one game (--program SKI). Without it, the game this
+--                       executable is named after (SkiFree.exe), or from
+--                       winuapack.exe, the launcher
 --   --data <folder>     the games' files (default: "data" beside the program,
 --                       or the path= in winuapack.ini, beside the program or
 --                       in the folder above it)

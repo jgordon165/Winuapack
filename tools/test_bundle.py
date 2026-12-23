@@ -44,11 +44,11 @@ with tempfile.TemporaryDirectory() as t:
     elsewhere.mkdir(parents=True)
     ini = root / "winuapack.ini"
     text = ini.read_text()
-    exes = {}
-    for g in sorted(root.glob("*/game.ini")):
-        exe = [f for f in g.parent.iterdir() if f.stem == g.parent.name]
-        exes[exe[0]] = re.search(r"program=(\S+)", g.read_text())[1]
-    launcher = [f for f in root.iterdir() if f.stem == "Winuapack"][0]
+    programs = dict(re.findall(r"(?m)^([^;=\n]+)=(\S+\.EXE)\s*$", text))
+    exes = {f: programs[f.parent.name] for f in sorted(root.glob("*/*")) if f.parent.name in programs}
+    check("each folder holds one executable, named after it",
+          len(exes) == len(programs) and all(f.stem == f.parent.name for f in exes), str(list(exes)))
+    first = next(iter(exes))
 
     cases = [("shipped default", "WinGames", root / "WinGames"),
              ("relative, backslashes", "..\\..\\elsewhere\\My Games", elsewhere),
@@ -57,7 +57,7 @@ with tempfile.TemporaryDirectory() as t:
     for i, (label, value, folder) in enumerate(cases):
         ini.write_text(re.sub(r"(?m)^path=.*$", lambda _: "path=" + value, text))
         # with nothing there, the message names the folder and the file to change
-        code, log = run(launcher, t / "home")
+        code, log = run(first, t / "home")
         check(f"{label}: missing files are explained", str(folder) in log and str(ini) in log, log)
         if a.games:
             shutil.copytree(a.games, folder, dirs_exist_ok=True)
@@ -75,5 +75,28 @@ with tempfile.TemporaryDirectory() as t:
             check(f"{label}: {exe.parent.name}", ok, log)
         shutil.rmtree(folder)
         folder.mkdir()
+    # which game it is comes from the ini, by the executable's name ...
+    ini.write_text(re.sub(r"(?m)^Golf=.*$", "Golf=SKI.EXE", text))
+    golf = next(f for f in exes if f.stem == "Golf")
+    here = root / "WinGames"
+    if a.games:
+        shutil.copytree(a.games, here, dirs_exist_ok=True)
+    else:
+        (here / "GOLF.EXE").write_bytes(b"not a program")
+    _, log = run(golf, t / "home")
+    check("the ini decides which game an executable plays", "SKI.EXE" in log and "GOLF.EXE" not in log, log)
+    # ... from a folder of its own ...
+    (here / "Old").mkdir(exist_ok=True)
+    src = a.games and next(f for f in a.games.iterdir() if f.name.upper() == "SKI.EXE")
+    (here / "Old/SKI.EXE").write_bytes(src.read_bytes() if src else b"not a program")
+    ini.write_text(re.sub(r"(?m)^Golf=.*$", lambda _: "Golf=Old\\SKI.EXE", text))
+    _, log = run(golf, t / "home")
+    check("a game's file in a folder under the path", "SKI.EXE:" in log, log)
+    # ... or by the folder's name when the executable was renamed
+    ini.write_text(text)
+    other = golf.with_name("play" + golf.suffix)
+    golf.rename(other)
+    _, log = run(other, t / "home")
+    check("a renamed executable goes by its folder", "GOLF.EXE:" in log, log)
 print("bundle: " + ("all passed" if not fails else f"{fails} FAILED"), f"({len(exes)} games)")
 sys.exit(1 if fails or not exes else 0)

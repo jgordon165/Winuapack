@@ -8,6 +8,7 @@
 // Usage: winuapack [--program <game>] [--data <folder with the games>] [--scale N] [--fullscreen]
 //                     [--scripts <dir>] [--headless] [other options read by scripts/main.lua]
 
+#include "embedded.h"
 #include "host.h"
 
 extern "C" {
@@ -27,6 +28,29 @@ namespace fs = std::filesystem;
 
 static int traceback(lua_State* L) {
     luaL_traceback(L, L, lua_tostring(L, 1), 1);
+    return 1;
+}
+
+// Loads a built-in script as a chunk; LUA_ERRFILE when there is none.
+static int loadEmbedded(lua_State* L, const std::string& name) {
+    for (int i = 0; i < kEmbeddedCount; ++i)
+        if (name == kEmbedded[i].name)
+            return luaL_loadbuffer(L, reinterpret_cast<const char*>(kEmbedded[i].data),
+                                   static_cast<size_t>(kEmbedded[i].size), ("@" + name).c_str());
+    lua_pushstring(L, ("no built-in script " + name).c_str());
+    return LUA_ERRFILE;
+}
+// package.searchers' for require("win16.user"): win16/user.lua or win16/user/init.lua
+static int embeddedSearcher(lua_State* L) {
+    std::string base = luaL_checkstring(L, 1);
+    for (char& c : base) if (c == '.') c = '/';
+    for (const char* tail : {".lua", "/init.lua"}) {
+        const int rc = loadEmbedded(L, base + tail);
+        if (rc == LUA_OK) return 1;
+        if (rc != LUA_ERRFILE) return lua_error(L);
+        lua_pop(L, 1);
+    }
+    lua_pushstring(L, ("no built-in script " + base).c_str());
     return 1;
 }
 
@@ -50,40 +74,28 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "SDL_Init: %s\n", SDL_GetError());
         return 1;
     }
-    if (scripts.empty()) {
-        // beside the program, or shared by the games of a bundle: engine/ at
-        // its root, where the launcher is, one level above the games' folders
-        char* p = SDL_GetBasePath();
-        const std::string base = p ? p : "./";
-        SDL_free(p);
-        scripts = base + "scripts";
-        for (const char* dir : {"scripts", "engine/scripts", "../engine/scripts"}) {
-            SDL_RWops* f = SDL_RWFromFile((base + dir + "/main.lua").c_str(), "rb");
-            if (!f) continue;
-            SDL_RWclose(f);
-            scripts = base + dir;
-            break;
-        }
-    }
-
     lua_State* L = luaL_newstate();
     luaL_openlibs(L);
     openHostLibs(L, &cfg);
-    // require() finds the scripts folder.
+    // The scripts are built in; --scripts <folder> uses a folder of them instead.
     lua_getglobal(L, "package");
-    lua_getfield(L, -1, "path");
-    const std::string path = scripts + "/?.lua;" + scripts + "/?/init.lua;" + lua_tostring(L, -1);
+    if (scripts.empty()) {
+        lua_getfield(L, -1, "searchers");
+        lua_pushcfunction(L, embeddedSearcher);
+        lua_rawseti(L, -2, 2);   // in place of the one that looks for files
+        lua_pop(L, 1);
+    } else {
+        lua_pushstring(L, (scripts + "/?.lua;" + scripts + "/?/init.lua").c_str());
+        lua_setfield(L, -2, "path");
+        lua_pushstring(L, scripts.c_str());
+        lua_setglobal(L, "SCRIPTS");
+    }
     lua_pop(L, 1);
-    lua_pushstring(L, path.c_str());
-    lua_setfield(L, -2, "path");
-    lua_pop(L, 1);
-    lua_pushstring(L, scripts.c_str());
-    lua_setglobal(L, "SCRIPTS");
 
     int rc = 0;
     lua_pushcfunction(L, traceback);
-    const std::string mainLua = scripts + "/main.lua";
-    if (luaL_loadfile(L, mainLua.c_str()) != LUA_OK || lua_pcall(L, 0, 1, -2) != LUA_OK) {
+    const int loaded = scripts.empty() ? loadEmbedded(L, "main.lua") : luaL_loadfile(L, (scripts + "/main.lua").c_str());
+    if (loaded != LUA_OK || lua_pcall(L, 0, 1, -2) != LUA_OK) {
         const std::string msg = lua_tostring(L, -1) ? lua_tostring(L, -1) : "error";
         std::fprintf(stderr, "%s\n", msg.c_str());
         if (!cfg.headless)

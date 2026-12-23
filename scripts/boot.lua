@@ -29,14 +29,18 @@ local function hasGames(dir)
 end
 
 -- ---- the configuration ------------------------------------------------------------
--- winuapack.ini, beside the program or in the folder above it, says where the
--- games' own files are, for every game of a bundle at once:
+-- winuapack.ini, beside the program or in the folder above it, is shared by
+-- every game of the package. It says where the original files are, and which
+-- of them each executable plays:
 --
 --   [data]
 --   path=WinGames
+--   [games]
+--   SkiFree=SKI.EXE
 --
--- A relative path starts from the folder winuapack.ini is in. game.ini,
--- beside a bundle's game, says which one it is ([game] program=SKI.EXE).
+-- A relative path= starts from the folder winuapack.ini is in; a game's file
+-- starts from path=. Either can be a full path instead. An executable finds
+-- its line by its own name (SkiFree.exe), or else its folder's.
 
 boot.CONFIG = "winuapack.ini"
 
@@ -89,21 +93,31 @@ function boot.readConfig(opt)
     local text = file and host.read(file)
     if not text then return nil end
     local path = iniValue(text, "data", "path")
-    return {file = file, data = path and boot.resolvePath(path, dir)}
+    return {file = file, text = text, data = path and boot.resolvePath(path, dir)}
 end
 
--- The game this copy of the program is, from game.ini beside it.
-function boot.ownGame()
-    local text = host.read(host.base_path() .. "game.ini")
-    return text and iniValue(text, "game", "program")
+-- The game this executable is, from its own name (or its folder's, when it
+-- has been renamed): the original program's file from the configuration's
+-- [games], or from the built-in list. nil for winuapack.exe itself.
+function boot.ownGame(cfg)
+    local exe = host.exe():gsub("\\", "/")
+    local stem = (exe:match("([^/]+)$") or ""):gsub("%.[Ee][Xx][Ee]$", "")
+    if stem:lower() == "winuapack" then return nil end
+    local function plain(s) return (s:lower():gsub("[^%w]", "")) end
+    for _, name in ipairs({stem, exe:match("([^/]+)/[^/]+$") or ""}) do
+        local v = cfg and iniValue(cfg.text, "games", name:lower())
+        if v then return v end
+        for _, g in ipairs(require("games")) do
+            if plain(g.name) == plain(name) or plain(g.exe:gsub("%.EXE$", "")) == plain(name) then return g.exe end
+        end
+    end
 end
 
 -- The folder with the games: --data, else the configuration's, else "data"
 -- beside the program. Returns it (nil when there are none), the folder
 -- looked in, and the configuration file that named it.
-function boot.findData(opt, config)
+function boot.findData(opt, cfg)
     if type(opt) == "string" then return hasGames(opt), opt end
-    local cfg = boot.readConfig(config)
     if cfg and cfg.data then return hasGames(cfg.data), cfg.data, cfg.file end
     local base = host.base_path()
     return hasGames(base .. "data") or hasGames(base:sub(1, -2)), base .. "data"
@@ -143,8 +157,16 @@ function boot.run(opts)
     -- the games ran on a whole Windows desktop; it is what the window shows
     opts.desktop = true
 
-    if type(opts.program) ~= "string" then opts.program = boot.ownGame() end
-    local data, looked, config = boot.findData(opts.data, opts.config)
+    local cfg = boot.readConfig(opts.config)
+    if type(opts.program) ~= "string" then opts.program = boot.ownGame(cfg) end
+    local data, looked, config = boot.findData(opts.data, cfg)
+    -- a game's line can lead to a folder of its own (SkiFree=Ski\SKI.EXE)
+    if type(opts.program) == "string" and opts.program:find("[\\/]") then
+        local file = boot.resolvePath(opts.program, looked)
+        looked = parentOf(file) or looked
+        data = findCi(looked, file:match("([^\\/]+)$"):upper()) and looked or nil
+        opts.program = file:match("([^\\/]+)$")
+    end
     if not data then
         local msg = "No games were found in\n" .. looked .. "\n\n" ..
             "Put your Windows Entertainment Pack files (SKI.EXE, CARDS.DLL, ...) there" ..
