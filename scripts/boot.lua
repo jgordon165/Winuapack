@@ -28,10 +28,85 @@ local function hasGames(dir)
     end
 end
 
-function boot.findData(opt)
-    if type(opt) == "string" then return hasGames(opt) end
+-- ---- the configuration ------------------------------------------------------------
+-- winuapack.ini, beside the program or in the folder above it, says where the
+-- games' own files are, for every game of a bundle at once:
+--
+--   [data]
+--   path=WinGames
+--
+-- A relative path starts from the folder winuapack.ini is in. game.ini,
+-- beside a bundle's game, says which one it is ([game] program=SKI.EXE).
+
+boot.CONFIG = "winuapack.ini"
+
+local function iniValue(text, section, key)
+    local sec
+    for line in (text:gsub("^\239\187\191", "") .. "\n"):gmatch("([^\r\n]*)\r?\n") do
+        local s = line:match("^%s*%[%s*(.-)%s*%]")
+        if s then sec = s:lower()
+        elseif sec == section and not line:match("^%s*[;#]") then
+            local k, v = line:match("^%s*([^=]-)%s*=%s*(.-)%s*$")
+            if k and k:lower() == key then
+                v = v:match('^"(.*)"$') or v
+                return v ~= "" and v or nil
+            end
+        end
+    end
+end
+boot.iniValue = iniValue
+
+local function parentOf(dir) return dir:match("^(.*)[\\/][^\\/]+$") end
+
+-- A path from the configuration as a full one; relative ones start at dir.
+function boot.resolvePath(path, dir)
+    if not isWindows then path = path:gsub("\\", "/") end
+    local absolute = path:match("^[\\/]") or path:match("^%a:[\\/]")
+    if not absolute then
+        path = path:gsub("^%.[\\/]+", "")
+        while path:match("^%.%.[\\/]") or path == ".." do   -- so messages show a plain path
+            local up = parentOf(dir)
+            if not up or up == "" then break end
+            dir, path = up, path:sub(4)
+        end
+        path = (path == "" or path == ".") and dir or dir .. sep .. path
+    end
+    if #path > 3 then path = path:gsub("[\\/]+$", "") end
+    return path
+end
+
+-- The configuration in force: {file=, data= (full path)}, or nil.
+function boot.readConfig(opt)
+    local file, dir
+    if type(opt) == "string" then
+        file, dir = opt, parentOf(opt) or "."
+    else
+        local base = host.base_path():gsub("[\\/]+$", "")
+        for _, d in ipairs({base, parentOf(base) or base}) do
+            if host.stat(d .. sep .. boot.CONFIG) then file, dir = d .. sep .. boot.CONFIG, d; break end
+        end
+    end
+    local text = file and host.read(file)
+    if not text then return nil end
+    local path = iniValue(text, "data", "path")
+    return {file = file, data = path and boot.resolvePath(path, dir)}
+end
+
+-- The game this copy of the program is, from game.ini beside it.
+function boot.ownGame()
+    local text = host.read(host.base_path() .. "game.ini")
+    return text and iniValue(text, "game", "program")
+end
+
+-- The folder with the games: --data, else the configuration's, else "data"
+-- beside the program. Returns it (nil when there are none), the folder
+-- looked in, and the configuration file that named it.
+function boot.findData(opt, config)
+    if type(opt) == "string" then return hasGames(opt), opt end
+    local cfg = boot.readConfig(config)
+    if cfg and cfg.data then return hasGames(cfg.data), cfg.data, cfg.file end
     local base = host.base_path()
-    return hasGames(base .. "data") or hasGames(base:sub(1, -2))
+    return hasGames(base .. "data") or hasGames(base:sub(1, -2)), base .. "data"
 end
 
 -- Reads a file from the data folder: as installed or compressed (X.EX_), or
@@ -68,11 +143,12 @@ function boot.run(opts)
     -- the games ran on a whole Windows desktop; it is what the window shows
     opts.desktop = true
 
-    local data = boot.findData(opts.data)
+    if type(opts.program) ~= "string" then opts.program = boot.ownGame() end
+    local data, looked, config = boot.findData(opts.data, opts.config)
     if not data then
-        local msg = "No games were found" .. (type(opts.data) == "string" and " in " .. opts.data or "") .. ".\n\n" ..
-            "Put your Windows Entertainment Pack files (SKI.EXE, CARDS.DLL, ...) in a folder\n" ..
-            "named \"data\" beside this program, or start it with --data <folder>."
+        local msg = "No games were found in\n" .. looked .. "\n\n" ..
+            "Put your Windows Entertainment Pack files (SKI.EXE, CARDS.DLL, ...) there" ..
+            (config and ",\nor change path= in\n" .. config or ", or start\nthis program with --data <folder>.")
         if opts["exit-after"] then host.log(msg); return 0 end
         return stop(msg)
     end

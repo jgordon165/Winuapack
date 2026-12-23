@@ -1,0 +1,4 @@
+Your original game files go here: SKI.EXE, CARDS.DLL, WEPUTIL.DLL, WEP4UTIL.DLL, CHIPS.DAT,
+*.WAV, *.MID and the rest, all together. A folder of them inside this one works too.
+
+To keep them somewhere else, change path= in winuapack.ini, one folder up.

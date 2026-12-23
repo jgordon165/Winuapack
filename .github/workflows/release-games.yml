@@ -1,0 +1,47 @@
+name: release-games
+
+# One zip with every game: a folder and an executable for each, and one
+# winuapack.ini at the root that says where the original files are.
+# Runs for pull requests and main, by hand, and as part of release-all.
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+
+jobs:
+  windows-x64:
+    runs-on: windows-2022
+    steps:
+    - uses: actions/checkout@v5
+      with:
+        fetch-depth: 0
+
+    - name: Build
+      uses: ./.github/actions/build-windows
+      with:
+        platform: x64
+        configurations: Release
+
+    - name: Run Tests
+      uses: ./.github/actions/run-tests
+
+    - name: Build the package
+      run: python tools/make_bundle.py --exe build/Release/winuapack.exe --out stage/Winuapack
+      shell: pwsh
+
+    # Starts every game's executable from the package and checks it follows
+    # winuapack.ini (relative and full paths). The original games aren't in
+    # the repository, so this stops at "SKI.EXE is not in <that folder>".
+    - name: Test the package
+      run: python tools/test_bundle.py stage/Winuapack
+      shell: pwsh
+
+    # uploaded as a folder: the artifact GitHub serves is itself the zip
+    - name: Upload
+      uses: actions/upload-artifact@v6
+      with:
+        name: Winuapack-games-windows-x64
+        if-no-files-found: error
+        path: stage/
