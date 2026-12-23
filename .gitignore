@@ -1,0 +1,62 @@
+# Build output
+/build/
+/build-*/
+out/
+.vs/
+*.user
+
+# Game and Windows 3.1 files are NEVER committed. Point the engine at your own copy
+# with --data <path>. These patterns are a safety net in case files get
+# copied into the tree by accident.
+data/*
+!data/README.txt
+gamedata/*
+!data/README.txt
+*.EXE
+*.exe
+*.DLL
+*.dll
+*.HLP
+*.WAV
+*.wav
+*.MID
+*.mid
+*.VBX
+*.DAT
+*.hlp
+*.BMP
+*.bmp
+*.ini
+*.INI
+*.ISO
+*.iso
+*.img
+*.IMG
+*.GRP
+*.grp
+*.FON
+*.fon
+*.RLE
+*.rle
+*.LGO
+*.DRV
+*.drv
+*.CNF
+*.WRI
+*.EX_
+*.DL_
+*.RL_
+
+# Reverse-engineering output contains decompiled original code and extracted
+# resources; keep it local.
+re/output/
+re/ghidra_project/
+
+# Python
+__pycache__/
+*.pyc
+
+# CI / packaging output
+stage/
+dist/
+.deps/
