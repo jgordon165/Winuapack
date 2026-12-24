@@ -430,8 +430,8 @@ end
 -- Overlays: drawn over the screen for each present, then taken away.
 user.overlays = {}
 local basePresent = user.present
-function user.present()
-    if #user.overlays == 0 then return basePresent() end
+function user.present(soon)
+    if #user.overlays == 0 then return basePresent(soon) end
     local saved = {}
     fb.clip(nil)
     local sw, sh = fb.size(0)
@@ -451,6 +451,7 @@ function user.present()
         fb.bitblt(0, s.x, s.y, s.w, s.h, s.s, 0, 0, 0xCC, 0, 0, 0)
         fb.free(s.s)
     end
+    fb.changed()   -- that put back what was there: nothing new to show
 end
 
 -- ---- tracking -----------------------------------------------------------------------------------------------

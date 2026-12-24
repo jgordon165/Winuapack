@@ -896,11 +896,15 @@ function user.needsPaint(t)
     return walk(user.desktop)
 end
 
-function user.present()
-    if user.dirty then
+-- Shows what was drawn. soon: the program is polling and will be back, so
+-- once a frame of the display is enough (presenting waits for it).
+function user.present(soon)
+    if fb.changed() then user.dirty = true end
+    if user.dirty and not (soon and host.clock() - (user.presented or 0) < 0.012) then
         fb.clip(nil)
         host.present()
         user.dirty = false
+        user.presented = host.clock()
     end
 end
 
@@ -962,16 +966,18 @@ function user.pumpHost(timeout)
             -- the host's own keys (full screen); Windows doesn't see them
             user.input[#user.input + 1] = {kind = "hotkey", e = e, t = host.ticks()}
         else
+            if k == "move" or k == "down" or k == "up" then user.ptrX, user.ptrY = e[2], e[3] end
             queueInput({kind = k, e = e, t = host.ticks()})
             if user.onInput then user.onInput(e) end
         end
     end
-    -- a game steered by where the pointer is keeps following it outside the
-    -- host's window, for as long as that has the focus
-    if user.follow and host.outside_mouse then
-        local x, y = host.outside_mouse()
-        if x and (x ~= user.outX or y ~= user.outY) then
-            user.outX, user.outY = x, y
+    -- where the pointer is, when the events haven't said: they don't always
+    -- (see host.pointer), and a game steered by the pointer keeps following it
+    -- outside the host's window
+    if host.pointer then
+        local x, y, inside = host.pointer()
+        if x and (inside or user.follow) and (x ~= user.ptrX or y ~= user.ptrY) then
+            user.ptrX, user.ptrY = x, y
             queueInput({kind = "move", e = {"move", x, y}, t = host.ticks()})
         end
     end
@@ -1066,7 +1072,7 @@ function user.nextMessage(hwnd, lo, hi, remove, wait)
             f()
             goto continue
         end
-        user.present()
+        user.present(not wait)
         local tasks = require("win16.tasks")
         if not wait then
             -- PeekMessage gives the other programs their turn too
