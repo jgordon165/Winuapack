@@ -206,7 +206,7 @@ function boot.run(opts)
     if type(program) == "string" then
         program = program:upper()
         if not program:find("%.") then program = program .. ".EXE" end
-        for _, g in ipairs(require("games")) do if g.exe == program then name = g.name end end
+        for _, g in ipairs(require("games")) do if g.exe == program then name = g.name; opts.follow = g.follow end end
         name = name or program
     end
     host.window(sw, sh, name or TITLE)
