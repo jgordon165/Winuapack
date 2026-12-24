@@ -102,6 +102,10 @@ jobs:
           configurations: Release
       - name: Run Tests
         uses: ./.github/actions/run-tests
+      # a real window and the real pointer, which the other tests do without
+      - name: Test the mouse
+        run: python tools/test_pointer.py build/Release/winuapack.exe
+        shell: pwsh
 
   windows-x86:
     if: (github.event_name != 'pull_request' ||
