@@ -57,6 +57,7 @@ function win16.init(cfg)
     require("win16.commdlg")
     local sound = require("win16.sound")
     user.onIdle = sound.idle
+    user.follow = cfg.opts.follow
 
     kernel.dataDir = cfg.data
     local boot, tasks = require("boot"), require("win16.tasks")

@@ -907,6 +907,14 @@ end
 -- Turns host events into raw input entries.
 -- Scripted input for headless runs (--script file.lua returning steps:
 -- {at = ms, ev = {host event}} | {at = ms, shot = "file.bmp"} | {at = ms, fn = function(user) end})
+-- Queues an input event. Mouse moves in a row become one, the latest, as
+-- Windows does it: a mouse reports up to a thousand a second.
+local function queueInput(ev)
+    local last = user.input[#user.input]
+    if ev.kind == "move" and last and last.kind == "move" then user.input[#user.input] = ev
+    else user.input[#user.input + 1] = ev end
+end
+
 local function runScript()
     local now = host.ticks() - user.started
     while user.script and user.script[1] and now >= user.script[1].at do
@@ -915,7 +923,7 @@ local function runScript()
             if st.ev[1] == "key" and user.hotkey(st.ev) then
                 user.input[#user.input + 1] = {kind = "hotkey", e = st.ev, t = host.ticks()}
             else
-                user.input[#user.input + 1] = {kind = st.ev[1], e = st.ev, t = host.ticks()}
+                queueInput({kind = st.ev[1], e = st.ev, t = host.ticks()})
                 if user.onInput then user.onInput(st.ev) end
             end
         end
@@ -954,8 +962,17 @@ function user.pumpHost(timeout)
             -- the host's own keys (full screen); Windows doesn't see them
             user.input[#user.input + 1] = {kind = "hotkey", e = e, t = host.ticks()}
         else
-            user.input[#user.input + 1] = {kind = k, e = e, t = host.ticks()}
+            queueInput({kind = k, e = e, t = host.ticks()})
             if user.onInput then user.onInput(e) end
+        end
+    end
+    -- a game steered by where the pointer is keeps following it outside the
+    -- host's window, for as long as that has the focus
+    if user.follow and host.outside_mouse then
+        local x, y = host.outside_mouse()
+        if x and (x ~= user.outX or y ~= user.outY) then
+            user.outX, user.outY = x, y
+            queueInput({kind = "move", e = {"move", x, y}, t = host.ticks()})
         end
     end
     if user.onIdle then user.onIdle() end
@@ -1018,9 +1035,17 @@ function user.nextMessage(hwnd, lo, hi, remove, wait)
                 return m
             end
         end
-        -- input
-        local m = user.inputMessage(hwnd, lo, hi, remove)
-        if m then return m end
+        -- input. A program that polls between frames gets one mouse move for
+        -- each: a stream of them would leave it no time to draw (SkiFree)
+        local held = not wait and user.moved and #user.input == 1 and user.input[1].kind == "move" and
+            #user.translated == 0
+        if not held then
+            local m = user.inputMessage(hwnd, lo, hi, remove)
+            if m then
+                if remove and m.msg == WM.MOUSEMOVE then user.moved = true end
+                return m
+            end
+        end
         -- timers come after input and before painting
         local tm = user.timerMessage and user.timerMessage(hwnd, lo, hi, remove)
         if tm then return tm end
@@ -1052,7 +1077,10 @@ function user.nextMessage(hwnd, lo, hi, remove, wait)
             local idle = now - (user.lastPoll or 0) < 0.0005
             local n = user.pumpHost(idle and 2 or 0)
             user.lastPoll = host.clock()
-            if n == 0 and #user.input == 0 then return nil end
+            if held or (n == 0 and #user.input == 0) then
+                user.moved = nil
+                return nil
+            end
         elseif not tasks.yield() then
             user.pumpHost(user.untilTimer(20))
         end
@@ -1256,7 +1284,15 @@ function user.translateInput(ev)
             w, ht = user.capture, HT.CLIENT
         else
             w = user.windowFromPoint(x, y)
-            if w == user.desktop then return nil end
+            -- (its own child windows would swallow it as well: SkiFree's score box)
+            if user.follow and ev.kind == "move" and user.active and
+                (not w or w == user.desktop or w ~= user.active and user.topLevel(w) == user.active) and
+                user.active.visible and not user.active.iconic and not user.active.owner and not user.modal then
+                w = user.active
+                return {hwnd = w.handle, msg = WM.MOUSEMOVE, wp = keyFlags(),
+                        lp = api.mkpt(x - user.clientOrigin(w), y - select(2, user.clientOrigin(w))), time = now, x = x, y = y}
+            end
+            if not w or w == user.desktop then return nil end
             ht = s16(user.send(w, WM.NCHITTEST, 0, api.mkpt(x, y)) & 0xFFFF)
             -- a disabled window (behind a dialog) only beeps
             local top = user.topLevel(w)

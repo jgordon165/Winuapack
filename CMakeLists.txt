@@ -119,6 +119,9 @@ if(WINUAPACK_TESTS)
                      --data $ENV{WINUAPACK_DATA} --home ${CMAKE_BINARY_DIR}/test-home/${game} --fresh
                      --program ${game} --test ${CMAKE_SOURCE_DIR}/tests/lua/test_game.lua)
         endforeach()
+        add_test(NAME skifree-mouse COMMAND winuapack --headless --data $ENV{WINUAPACK_DATA}
+                 --home ${CMAKE_BINARY_DIR}/test-home/skifree-mouse --fresh --program SKI
+                 --test ${CMAKE_SOURCE_DIR}/tests/lua/test_skifree_mouse.lua)
         add_test(NAME launcher COMMAND winuapack --headless
                  --data $ENV{WINUAPACK_DATA} --home ${CMAKE_BINARY_DIR}/test-home/launcher --fresh
                  --test ${CMAKE_SOURCE_DIR}/tests/lua/test_launcher.lua)

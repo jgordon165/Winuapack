@@ -1,5 +1,6 @@
 -- The games: what the launcher lists. Only programs found in your data
--- folder are shown. pack: which Entertainment Pack it came in (nil: not one).
+-- folder are shown. follow: steered by where the pointer is, so it hears of it
+-- anywhere, not just over its own window. pack: which Entertainment Pack it came in (nil: not one).
 
 return {
     {exe = "GOLF.EXE", name = "Golf", pack = 1},
@@ -8,7 +9,7 @@ return {
     {exe = "PIPE.EXE", name = "Pipe Dream", pack = 2},
     {exe = "TUTSTOMB.EXE", name = "Tut's Tomb", pack = 2},
     {exe = "LIFEGEN.EXE", name = "LifeGenesis", pack = 3},
-    {exe = "SKI.EXE", name = "SkiFree", pack = 3},
+    {exe = "SKI.EXE", name = "SkiFree", pack = 3, follow = true},
     {exe = "TETRAVEX.EXE", name = "TetraVex", pack = 3},
     {exe = "TRIPEAKS.EXE", name = "TriPeaks", pack = 3},
     {exe = "BLAKJAK.EXE", name = "Dr. Black Jack", pack = 4},

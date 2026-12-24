@@ -880,6 +880,18 @@ int h_exe(lua_State* L) {
 #endif
     return 1;
 }
+// host.outside_mouse() -> x, y (screen-surface coordinates) while the window
+// has the focus but the pointer isn't over it; nothing otherwise
+int h_outside_mouse(lua_State* L) {
+    if (!g_win || g_cfg->headless || SDL_GetKeyboardFocus() != g_win || SDL_GetMouseFocus() == g_win) return 0;
+    int gx = 0, gy = 0, wx = 0, wy = 0, cx = 0, cy = 0;
+    SDL_GetGlobalMouseState(&gx, &gy);
+    SDL_GetWindowPosition(g_win, &wx, &wy);
+    toCanvas(gx - wx, gy - wy, cx, cy);
+    lua_pushinteger(L, cx);
+    lua_pushinteger(L, cy);
+    return 2;
+}
 // host.warp(x, y): moves the mouse pointer (screen-surface coordinates)
 int h_warp(lua_State* L) {
     if (!g_win || !g_ren || g_cfg->headless) return 0;
@@ -925,7 +937,7 @@ void openHostLibs(lua_State* L, HostConfig* cfg) {
         {"expanded_name", h_expanded_name}, {"packed", h_packed}, {"launch", h_launch}, {"platform", h_platform},
         {"base_path", h_base_path}, {"pref_path", h_pref_path}, {"message_box", h_message_box}, {"log", h_log},
         {"beep", h_beep}, {"wave", h_wave}, {"midi", h_midi}, {"tones", h_tones},
-        {"make_cursor", h_make_cursor}, {"exe", h_exe}, {"shell_changed", h_shell_changed}, {"builtin", h_builtin}, {"clock", h_clock}, {"warp", h_warp}, {nullptr, nullptr}};
+        {"make_cursor", h_make_cursor}, {"exe", h_exe}, {"shell_changed", h_shell_changed}, {"builtin", h_builtin}, {"clock", h_clock}, {"warp", h_warp}, {"outside_mouse", h_outside_mouse}, {nullptr, nullptr}};
     luaL_newlib(L, hostf);
     lua_newtable(L);
     for (size_t i = 0; i < cfg->args.size(); ++i) {
