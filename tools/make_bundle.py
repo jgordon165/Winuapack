@@ -13,6 +13,8 @@ import re
 import shutil
 import zipfile
 
+from shortcut import shortcut
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 
 
@@ -44,9 +46,13 @@ def main():
     ext = a.exe.suffix
     ini = (ROOT / "bundle/winuapack.ini").read_text()
     n = 0
-    for exe, _, folder in games():
+    for exe, name, folder in games():
         (out / folder).mkdir()
         shutil.copy2(a.exe, out / folder / f"{folder}{ext}")
+        # the first game started gives every shortcut its original icon, from
+        # your own files (scripts/shortcuts.lua)
+        (out / folder / f"{folder}.lnk").write_bytes(
+            shortcut(f".\\{folder}{ext}", name))
         ini += f"{folder}={exe}\n"
         n += 1
     (out / "winuapack.ini").write_bytes(ini.replace("\n", "\r\n").encode())

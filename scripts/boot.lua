@@ -93,7 +93,33 @@ function boot.readConfig(opt)
     local text = file and host.read(file)
     if not text then return nil end
     local path = iniValue(text, "data", "path")
-    return {file = file, text = text, data = path and boot.resolvePath(path, dir)}
+    return {file = file, dir = dir, text = text, data = path and boot.resolvePath(path, dir)}
+end
+
+-- A game's original file, from its line in the configuration: its folder and name.
+local function gameFile(value, dataDir)
+    if not value:find("[\\/]") then return dataDir, value:upper() end
+    local file = boot.resolvePath(value, dataDir)
+    return parentOf(file), file:match("([^\\/]+)$"):upper()
+end
+
+-- Gives the package's shortcuts the original games' icons.
+local function dressShortcuts(cfg, data, home)
+    local list, sec = {}, nil
+    for line in cfg.text:gmatch("[^\r\n]+") do
+        sec = line:match("^%s*%[%s*(.-)%s*%]") or sec
+        local name, value = line:match("^%s*([^=;#%[]-)%s*=%s*(.-)%s*$")
+        if name and sec and sec:lower() == "games" and value ~= "" and not name:find("[\\/:]") then
+            local title
+            for _, g in ipairs(require("games")) do if g.exe == value:upper() then title = g.name end end
+            list[#list + 1] = {name = name, title = title, bytes = function()
+                local dir, file = gameFile(value:match('^"(.*)"$') or value, data)
+                return dir and boot.dataFile(dir, file)
+            end}
+        end
+    end
+    local n = require("shortcuts").update(list, cfg.dir, home, sep)
+    if n > 0 then host.log("shortcuts: " .. n .. " given their game's icon") end
 end
 
 -- The game this executable is, from its own name (or its folder's, when it
@@ -160,6 +186,7 @@ function boot.run(opts)
     local cfg = boot.readConfig(opts.config)
     if type(opts.program) ~= "string" then opts.program = boot.ownGame(cfg) end
     local data, looked, config = boot.findData(opts.data, cfg)
+    local shared = data
     -- a game's line can lead to a folder of its own (SkiFree=Ski\SKI.EXE)
     if type(opts.program) == "string" and opts.program:find("[\\/]") then
         local file = boot.resolvePath(opts.program, looked)
@@ -191,6 +218,11 @@ function boot.run(opts)
         for _, e in ipairs(w and host.list(w) or {}) do
             if not e.dir then host.remove(w .. sep .. e.name) end
         end
+    end
+
+    if cfg and shared then
+        local ok, err = pcall(dressShortcuts, cfg, shared, home)
+        if not ok then host.log("shortcuts: " .. tostring(err)) end   -- never in a game's way
     end
 
     local win16 = require("win16")
