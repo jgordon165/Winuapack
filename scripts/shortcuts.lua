@@ -3,8 +3,8 @@
 -- starts, every shortcut whose game is there is given its icon.
 --
 -- The icons are saved as .ico files in the app data folder, and a shortcut
--- names its icon by full path (Explorer needs that); its target stays
--- relative, so the package can still be moved.
+-- names its icon by full path (Explorer needs that). Its target is relative,
+-- so the package can be unzipped anywhere.
 
 local ne = require("recomp.ne")
 
@@ -49,13 +49,23 @@ local function wide(s)
     return w, #w // 2
 end
 
--- A shortcut to a path relative to itself (as tools/shortcut.py writes them).
-function shortcuts.lnk(relative, name, icon)
+-- A shortcut to a program beside it, as tools/shortcut.py writes them: the full
+-- path is a place that doesn't exist, which sends Windows to the relative one.
+function shortcuts.lnk(target, name, icon)
     local function text(s) local w, n = wide(s); return string.pack("<I2", n) .. w end
+    local function folder(kind, attr, s)
+        s = string.pack("<I2I4I4I2", kind, 0, 0, attr) .. s .. "\0"
+        return s .. (#s % 2 == 1 and "\0" or "")
+    end
+    local ids = {"\x1F\x50\xE0\x4F\xD0\x20\xEA\x3A\x69\x10\xA2\xD8\x08\x00\x2B\x30\x30\x9D",
+        "\x2FC:\\" .. string.rep("\0", 19), folder(0x31, 0x10, "Winuapack (relative)"),
+        folder(0x32, 0x20, target:find("[\x80-\xFF]") and "game.exe" or target)}
+    for i, s in ipairs(ids) do ids[i] = string.pack("<I2", #s + 2) .. s end
+    local list = table.concat(ids) .. "\0\0"
     return string.pack("<I4", 0x4C) .. "\x01\x14\x02\0\0\0\0\0\xC0\0\0\0\0\0\0\x46" ..
-        string.pack("<I4I4", 0x04 | 0x08 | 0x40 | 0x80, 0x20) .. string.rep("\0", 24) ..
+        string.pack("<I4I4", 0x01 | 0x04 | 0x08 | 0x40 | 0x80, 0x20) .. string.rep("\0", 24) ..
         string.pack("<I4i4I4I2I2I4I4", 0, 0, 1, 0, 0, 0, 0) ..
-        text(name) .. text(relative) .. text(icon) .. "\0\0\0\0"
+        string.pack("<I2", #list) .. list .. text(name) .. text(".\\" .. target) .. text(icon) .. "\0\0\0\0"
 end
 
 -- list: {{name = "SkiFree", bytes = function() -> the original program}, ...}
@@ -66,15 +76,19 @@ function shortcuts.update(list, root, home, sep)
         local lnk = root .. sep .. g.name .. sep .. g.name .. ".lnk"
         local old = host.stat(lnk) and host.read(lnk)
         local ico = folder .. sep .. g.name .. ".ico"
-        -- done already: it names this icon, and the icon is still there
-        if old and not (host.stat(ico) and old:find((wide(ico)), 1, true)) then
+        local target = g.name .. (host.platform() == "Windows" and ".exe" or "")
+        local new = shortcuts.lnk(target, g.title or g.name, ico)
+        -- Done already: it is ours, or ours as Windows leaves it after use,
+        -- with the full path filled in. If the package has moved since, that
+        -- path is wrong, and the shortcut is written again.
+        local used = old and old:find((wide(ico)), 1, true) and
+            old:lower():find((root .. sep .. g.name .. sep .. target):lower(), 1, true)
+        if old and not (host.stat(ico) and (old == new or used)) then
             local bytes = g.bytes()
             local icon = bytes and shortcuts.ico(bytes, g.name)
             if icon then
                 host.mkdir(folder)
-                if host.write(ico, icon) and
-                    host.write(lnk, shortcuts.lnk("." .. sep .. g.name .. (host.platform() == "Windows" and ".exe" or ""),
-                                                  g.title or g.name, ico)) then
+                if host.write(ico, icon) and host.write(lnk, new) then
                     changed = changed + 1
                     host.shell_changed(lnk)
                 end

@@ -53,8 +53,8 @@ The shortcuts work wherever the package is unzipped, and copied into
 Progman31lua's `games` folder, each game's folder shows up in its Games group.
 The original icons can't be in the package, so the first game you start reads
 them from your own files and gives every shortcut its game's icon (kept in the
-app data folder, `icons`). To copy a shortcut out to the desktop, use
-*Send to > Desktop* on the executable: these ones hold a relative path.
+app data folder, `icons`). If you move
+the package later, start any game once and the shortcuts are put right.
 
 Each of these is the same `winuapack.exe` under the game's name; it needs
 no other file beside it. When it starts, it looks for `winuapack.ini` beside itself,

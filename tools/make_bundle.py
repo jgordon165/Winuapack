@@ -52,7 +52,7 @@ def main():
         # the first game started gives every shortcut its original icon, from
         # your own files (scripts/shortcuts.lua)
         (out / folder / f"{folder}.lnk").write_bytes(
-            shortcut(f".\\{folder}{ext}", name))
+            shortcut(f"{folder}{ext}", name))
         ini += f"{folder}={exe}\n"
         n += 1
     (out / "winuapack.ini").write_bytes(ini.replace("\n", "\r\n").encode())

@@ -168,11 +168,15 @@ with tempfile.TemporaryDirectory() as t:
     if sys.platform == "win32":
         said, err = icon_of(first.with_suffix(".lnk"))
         check(f"Windows reads that icon ({said})", str(icons[first]).lower() in said.lower() and "|32|" in said, err)
+        # used once, Windows fills in the full path; after a move, any game's
+        # start mends that
+        shortcuts([first], root)
         moved = root.with_name("Moved package")
-        shutil.rmtree(here)
-        here.mkdir()
         root.rename(moved)
-        shortcuts([moved / first.relative_to(root)], moved)
+        there = moved / first.relative_to(root)
+        _, log = run(there, t / "home")
+        check("a moved package's shortcuts are mended", "shortcuts: 1 given" in log, log)
+        shortcuts([there], moved)
         moved.rename(root)
     shutil.rmtree(here, ignore_errors=True)
     here.mkdir()
