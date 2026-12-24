@@ -175,7 +175,11 @@ with tempfile.TemporaryDirectory() as t:
         root.rename(moved)
         there = moved / first.relative_to(root)
         _, log = run(there, t / "home")
-        check("a moved package's shortcuts are mended", "shortcuts: 1 given" in log, log)
+        # (the game opened by its shortcut had the usual home, not this one, so
+        # the other shortcuts are due as well)
+        old = there.with_suffix(".lnk").read_bytes()
+        check("a moved package's shortcuts are mended", "given their game's icon" in log and
+              not any(str(first).encode(e) in old for e in ("mbcs", "utf-16-le")), log)
         shortcuts([there], moved)
         moved.rename(root)
     shutil.rmtree(here, ignore_errors=True)
