@@ -20,6 +20,7 @@ extern "C" {
 #include <windows.h>
 // after windows.h
 #include <shellapi.h>
+#include <shlobj.h>
 #else
 #ifdef __APPLE__
 #include <mach-o/dyld.h>
@@ -853,6 +854,16 @@ int h_builtin(lua_State* L) {
         }
     return 0;
 }
+// host.shell_changed(path): has Explorer show a file's new icon
+int h_shell_changed(lua_State* L) {
+#ifdef _WIN32
+    const std::wstring p = u8path(luaL_checkstring(L, 1)).wstring();
+    SHChangeNotify(SHCNE_UPDATEITEM, SHCNF_PATHW | SHCNF_FLUSH, p.c_str(), nullptr);
+#else
+    luaL_checkstring(L, 1);
+#endif
+    return 0;
+}
 // host.exe() -> this program's own path
 int h_exe(lua_State* L) {
 #ifdef _WIN32
@@ -914,7 +925,7 @@ void openHostLibs(lua_State* L, HostConfig* cfg) {
         {"expanded_name", h_expanded_name}, {"packed", h_packed}, {"launch", h_launch}, {"platform", h_platform},
         {"base_path", h_base_path}, {"pref_path", h_pref_path}, {"message_box", h_message_box}, {"log", h_log},
         {"beep", h_beep}, {"wave", h_wave}, {"midi", h_midi}, {"tones", h_tones},
-        {"make_cursor", h_make_cursor}, {"exe", h_exe}, {"builtin", h_builtin}, {"clock", h_clock}, {"warp", h_warp}, {nullptr, nullptr}};
+        {"make_cursor", h_make_cursor}, {"exe", h_exe}, {"shell_changed", h_shell_changed}, {"builtin", h_builtin}, {"clock", h_clock}, {"warp", h_warp}, {nullptr, nullptr}};
     luaL_newlib(L, hostf);
     lua_newtable(L);
     for (size_t i = 0; i < cfg->args.size(); ++i) {
