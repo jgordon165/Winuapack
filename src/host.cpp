@@ -410,6 +410,46 @@ void toCanvas(int wx, int wy, int& cx, int& cy) {
     cy = r.h ? static_cast<int>((wy * py - r.y) * s.h / r.h) : wy;
 }
 
+#ifdef _WIN32
+// SDL drops the mouse messages Windows marks as coming from touch, expecting
+// touch events for them. Remote desktops and tablets mark theirs so without
+// sending any: their clicks are passed on here, unless touch was just at work.
+Uint32 g_touchAt = 0;
+int SDLCALL touchWatch(void*, SDL_Event* e) {
+    if (e->type == SDL_FINGERDOWN || e->type == SDL_FINGERUP || e->type == SDL_FINGERMOTION) g_touchAt = SDL_GetTicks() | 1;
+    return 0;
+}
+void SDLCALL touchClicks(void*, void* hwnd, unsigned int msg, Uint64, Sint64 lp) {
+    const bool down = msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK || msg == WM_RBUTTONDOWN || msg == WM_RBUTTONDBLCLK;
+    if (!down && msg != WM_LBUTTONUP && msg != WM_RBUTTONUP) return;
+    if ((static_cast<DWORD>(GetMessageExtraInfo()) & 0xFFFFFF80u) != 0xFF515780u) return;
+    if (g_touchAt && SDL_GetTicks() - g_touchAt < 1000) return;
+    static Uint32 at = 0;
+    static int lx = 0, ly = 0;
+    static Uint8 last = 0, clicks = 0;
+    SDL_Event e{};
+    e.type = down ? SDL_MOUSEBUTTONDOWN : SDL_MOUSEBUTTONUP;
+    e.button.timestamp = SDL_GetTicks();
+    e.button.windowID = SDL_GetWindowID(g_win);
+    e.button.button = msg == WM_LBUTTONUP || msg == WM_LBUTTONDOWN || msg == WM_LBUTTONDBLCLK ? SDL_BUTTON_LEFT : SDL_BUTTON_RIGHT;
+    e.button.state = down ? SDL_PRESSED : SDL_RELEASED;
+    e.button.x = static_cast<Sint16>(lp & 0xFFFF);
+    e.button.y = static_cast<Sint16>((lp >> 16) & 0xFFFF);
+    if (down) {
+        const bool again = last == e.button.button && e.button.timestamp - at < GetDoubleClickTime() &&
+                           std::abs(e.button.x - lx) <= 4 && std::abs(e.button.y - ly) <= 4;
+        clicks = static_cast<Uint8>(again ? clicks + 1 : 1);
+        last = e.button.button;
+        at = e.button.timestamp;
+        lx = e.button.x;
+        ly = e.button.y;
+        SetCapture(static_cast<HWND>(hwnd));   // a drag can leave the window
+    } else ReleaseCapture();
+    e.button.clicks = clicks;
+    SDL_PushEvent(&e);
+}
+#endif
+
 // host.window(w, h, title): opens the window with a w x h screen surface.
 int h_window(lua_State* L) {
     const int w = iarg(L, 1), h = iarg(L, 2);
@@ -428,6 +468,10 @@ int h_window(lua_State* L) {
         if (!g_ren) g_ren = SDL_CreateRenderer(g_win, -1, SDL_RENDERER_SOFTWARE);
         if (!g_ren) return luaL_error(L, "SDL_CreateRenderer: %s", SDL_GetError());
         SDL_SetHint(SDL_HINT_RENDER_SCALE_QUALITY, "nearest");
+#ifdef _WIN32
+        SDL_AddEventWatch(touchWatch, nullptr);
+        SDL_SetWindowsMessageHook(touchClicks, nullptr);
+#endif
     }
     return 0;
 }
@@ -880,17 +924,21 @@ int h_exe(lua_State* L) {
 #endif
     return 1;
 }
-// host.outside_mouse() -> x, y (screen-surface coordinates) while the window
-// has the focus but the pointer isn't over it; nothing otherwise
-int h_outside_mouse(lua_State* L) {
-    if (!g_win || g_cfg->headless || SDL_GetKeyboardFocus() != g_win || SDL_GetMouseFocus() == g_win) return 0;
-    int gx = 0, gy = 0, wx = 0, wy = 0, cx = 0, cy = 0;
+// host.pointer() -> x, y (screen-surface coordinates), whether it is over the
+// window; nothing while the window hasn't the focus. This is where the system
+// has the pointer, which can be news: SDL reports no mouse events for input
+// marked as touch (remote desktops, tablets), nor outside the window.
+int h_pointer(lua_State* L) {
+    if (!g_win || g_cfg->headless || SDL_GetKeyboardFocus() != g_win) return 0;
+    int gx = 0, gy = 0, wx = 0, wy = 0, ww = 0, wh = 0, cx = 0, cy = 0;
     SDL_GetGlobalMouseState(&gx, &gy);
     SDL_GetWindowPosition(g_win, &wx, &wy);
+    SDL_GetWindowSize(g_win, &ww, &wh);
     toCanvas(gx - wx, gy - wy, cx, cy);
     lua_pushinteger(L, cx);
     lua_pushinteger(L, cy);
-    return 2;
+    lua_pushboolean(L, gx >= wx && gy >= wy && gx < wx + ww && gy < wy + wh);
+    return 3;
 }
 // host.warp(x, y): moves the mouse pointer (screen-surface coordinates)
 int h_warp(lua_State* L) {
@@ -937,7 +985,7 @@ void openHostLibs(lua_State* L, HostConfig* cfg) {
         {"expanded_name", h_expanded_name}, {"packed", h_packed}, {"launch", h_launch}, {"platform", h_platform},
         {"base_path", h_base_path}, {"pref_path", h_pref_path}, {"message_box", h_message_box}, {"log", h_log},
         {"beep", h_beep}, {"wave", h_wave}, {"midi", h_midi}, {"tones", h_tones},
-        {"make_cursor", h_make_cursor}, {"exe", h_exe}, {"shell_changed", h_shell_changed}, {"builtin", h_builtin}, {"clock", h_clock}, {"warp", h_warp}, {"outside_mouse", h_outside_mouse}, {nullptr, nullptr}};
+        {"make_cursor", h_make_cursor}, {"exe", h_exe}, {"shell_changed", h_shell_changed}, {"builtin", h_builtin}, {"clock", h_clock}, {"warp", h_warp}, {"pointer", h_pointer}, {nullptr, nullptr}};
     luaL_newlib(L, hostf);
     lua_newtable(L);
     for (size_t i = 0; i < cfg->args.size(); ++i) {

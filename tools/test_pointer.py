@@ -34,10 +34,10 @@ if WINDOWS:
         w, h = u.GetSystemMetrics(0), u.GetSystemMetrics(1)
         send(0x8001, (x * 65536 + 32768) // w, (y * 65536 + 32768) // h, extra)
 
-    def click():
-        send(2)
+    def click(extra=0):
+        send(2, extra=extra)
         time.sleep(0.03)
-        send(4)
+        send(4, extra=extra)
 
     def client_rect():
         h = u.FindWindowW(None, "Pointer test")
@@ -54,8 +54,14 @@ if WINDOWS:
         return f"foreground {u.GetForegroundWindow() == h}, pointer {p.x},{p.y}"
 else:
     def xdo(*a): return subprocess.run(["xdotool", *map(str, a)], capture_output=True, text=True).stdout
-    def move(x, y, extra=0): xdo("mousemove", x, y)
-    def click(): xdo("click", 1)
+    # xdotool's own mousemove warps the pointer, which no mouse does
+    x11, xtst = ctypes.CDLL("libX11.so.6"), ctypes.CDLL("libXtst.so.6")
+    x11.XOpenDisplay.restype = ctypes.c_void_p
+    display = ctypes.c_void_p(x11.XOpenDisplay(None))
+    def move(x, y, extra=0):
+        xtst.XTestFakeMotionEvent(display, -1, x, y, ctypes.c_ulong(0))
+        x11.XFlush(display)
+    def click(extra=0): xdo("click", 1)
     def state(): return ""
     def client_rect():
         w = xdo("search", "--onlyvisible", "--name", "Pointer test").split()
@@ -92,9 +98,6 @@ def main():
         at = lambda x, y: (X + x * W // 640, Y + y * H // 480)
         # a click inside gives it the focus, whatever the machine had open
         move(*at(320, 300)); time.sleep(0.2); click(); time.sleep(0.3)
-        n = last()[2]
-        click(); time.sleep(0.3)
-        check("a click arrives once", last()[2] == n + 1, last())
         for how, extra in (("", 0), (" (marked as touch)", TOUCH)):
             if extra and not WINDOWS: continue
             for x, y, where in ((150, 200, "in the window"), (500, 300, "in the window"), (30, 250, "beside its window"),
@@ -103,6 +106,9 @@ def main():
                 time.sleep(0.3)
                 s = last()
                 check(f"hears of the pointer {where}{how}", abs(s[0] - x) <= 1 and abs(s[1] - y) <= 1, f"{x},{y} -> {s} {state()}")
+            n = last()[2]
+            click(extra); time.sleep(0.3)
+            check(f"a click arrives once{how}", last()[2] == n + 1, last())
             f0, m0, t0, i = last()[3], last()[4], time.time(), 0
             while time.time() - t0 < 2:
                 i += 1
