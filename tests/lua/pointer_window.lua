@@ -1,7 +1,8 @@
 -- A stand-in for SkiFree, for tools/test_pointer.py: a 480x480 window on the
 -- 640x480 desktop whose program polls for messages and draws a frame whenever
 -- none is waiting. Every 50 ms it writes the last mouse position it was sent
--- (in the desktop's coordinates), its clicks and its frames so far.
+-- (in the desktop's coordinates), and so far its clicks, its frames, the moves it
+-- heard of and how often the window showed something new.
 local opts = ...
 opts.test = nil
 opts.desktop = true
@@ -32,6 +33,8 @@ function launcher.run()
         wndExtra = 0, inst = 0, icon = 0, cursor = 0, brush = 0})
     w = user.create("Pointer", "Pointer", 0x00CF0000, 80, 0, 480, 480, nil, 0, 0, 0, 0)
     user.showWindow(w, 1)
+    local shows, present = 0, host.present
+    host.present = function() shows = shows + 1; return present() end
     local due = 0
     while true do
         if user.nextMessage(0, 0, 0, false, false) then
@@ -40,11 +43,14 @@ function launcher.run()
             user.translateAndDispatch(m)
         else
             frames = frames + 1
-            user.dirty = true
+            -- drawn without asking the window layer, as SkiFree does with a
+            -- DC it keeps: the change has to be noticed all the same
+            fb.clip(nil)
+            fb.patblt(0, 100 + frames % 400, 50, 8, 8, 0x5A, 0xFFFFFF)
         end
         if host.ticks() >= due then
             due = host.ticks() + 50
-            out:write(string.format("%d %d %d %d %d\n", mx, my, clicks, frames, moves))
+            out:write(string.format("%d %d %d %d %d %d\n", mx, my, clicks, frames, moves, shows))
             out:flush()
         end
     end

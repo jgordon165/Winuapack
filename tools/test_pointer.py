@@ -109,13 +109,14 @@ def main():
             n = last()[2]
             click(extra); time.sleep(0.3)
             check(f"a click arrives once{how}", last()[2] == n + 1, last())
-            f0, m0, t0, i = last()[3], last()[4], time.time(), 0
+            f0, m0, s0, t0, i = *last()[3:6], time.time(), 0
             while time.time() - t0 < 2:
                 i += 1
                 move(*at(200 + i % 200, 300 + i % 7), extra)
                 time.sleep(0.001)
-            f1, m1 = last()[3], last()[4]
+            f1, m1, s1 = last()[3:6]
             check(f"keeps drawing while it moves{how}", f1 - f0 >= 60, f"{i} moves sent, {m1 - m0} heard, {f1 - f0} frames in 2 s")
+            check(f"shows what it draws{how}", s1 - s0 >= 30, f"{s1 - s0} times")
             check(f"hears of it while it moves{how}", m1 - m0 >= 40)
     finally:
         p.kill()

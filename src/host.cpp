@@ -176,6 +176,20 @@ fb::Brush brushArg(lua_State* L, int i) {
     return b;
 }
 
+// Set by every drawing call whose target is the screen (surface 0): programs
+// can keep a DC and draw at any time, so nothing else knows (see fb.changed).
+bool g_drawn = false;
+fb::Surface& target(lua_State* L) {
+    if (luaL_checkinteger(L, 1) == 0) g_drawn = true;
+    return surf(L, 1);
+}
+// fb.changed() -> whether the screen was drawn on since the last call
+int f_changed(lua_State* L) {
+    lua_pushboolean(L, g_drawn);
+    g_drawn = false;
+    return 1;
+}
+
 // fb.new(w, h [, mono]) -> id
 int f_new(lua_State* L) {
     lua_pushinteger(L, newSurface(iarg(L, 1), iarg(L, 2), lua_toboolean(L, 3)));
@@ -226,13 +240,13 @@ int f_clip(lua_State* L) {
 }
 // fb.patblt(id, x, y, w, h, rop, brush)
 int f_patblt(lua_State* L) {
-    fb::patBlt(surf(L, 1), g_clip, iarg(L, 2), iarg(L, 3), iarg(L, 4), iarg(L, 5),
+    fb::patBlt(target(L), g_clip, iarg(L, 2), iarg(L, 3), iarg(L, 4), iarg(L, 5),
                static_cast<uint8_t>(luaL_checkinteger(L, 6)), brushArg(L, 7));
     return 0;
 }
 // fb.bitblt(dst, dx, dy, w, h, src, sx, sy, rop, brush, textColor, bkColor)
 int f_bitblt(lua_State* L) {
-    auto& d = surf(L, 1);
+    auto& d = target(L);
     auto& s = surf(L, 6);
     if (&d == &s) {  // overlapping copy (ScrollWindow): copy the source first
         fb::Surface tmp = s;
@@ -246,7 +260,7 @@ int f_bitblt(lua_State* L) {
 }
 // fb.stretchblt(dst, dx, dy, dw, dh, src, sx, sy, sw, sh, rop, brush, textColor, bkColor)
 int f_stretchblt(lua_State* L) {
-    auto& d = surf(L, 1);
+    auto& d = target(L);
     fb::Surface s = surf(L, 6);
     fb::stretchBlt(d, g_clip, iarg(L, 2), iarg(L, 3), iarg(L, 4), iarg(L, 5), s, iarg(L, 7), iarg(L, 8), iarg(L, 9),
                    iarg(L, 10), static_cast<uint8_t>(luaL_checkinteger(L, 11)), brushArg(L, 12), carg(L, 13), carg(L, 14));
@@ -254,7 +268,7 @@ int f_stretchblt(lua_State* L) {
 }
 // fb.line(id, x0, y0, x1, y1, rop2, color)
 int f_line(lua_State* L) {
-    fb::line(surf(L, 1), g_clip, iarg(L, 2), iarg(L, 3), iarg(L, 4), iarg(L, 5), iarg(L, 6), carg(L, 7));
+    fb::line(target(L), g_clip, iarg(L, 2), iarg(L, 3), iarg(L, 4), iarg(L, 5), iarg(L, 6), carg(L, 7));
     return 0;
 }
 // fb.pixel(id, x, y [, color]) -> color (nil when outside)
@@ -265,6 +279,7 @@ int f_pixel(lua_State* L) {
     if (!lua_isnoneornil(L, 4)) {
         bool inside = g_clip.all;
         for (const auto& r : g_clip.rects) inside = inside || (x >= r.x0 && x < r.x1 && y >= r.y0 && y < r.y1);
+        if (inside) target(L);
         if (inside) s.at(x, y) = s.mono ? (carg(L, 4) ? 0xFFFFFF : 0) : carg(L, 4);
     }
     lua_pushinteger(L, s.get(x, y));
@@ -357,7 +372,7 @@ const tp::Font& fontArg(lua_State* L, int i) {
 int f_text(lua_State* L) {
     size_t n = 0;
     const char* s = luaL_checklstring(L, 5, &n);
-    lua_pushinteger(L, fb::text(surf(L, 1), g_clip, fontArg(L, 2), iarg(L, 3), iarg(L, 4), std::string(s, n), carg(L, 6),
+    lua_pushinteger(L, fb::text(target(L), g_clip, fontArg(L, 2), iarg(L, 3), iarg(L, 4), std::string(s, n), carg(L, 6),
                                 carg(L, 7), lua_toboolean(L, 8), lua_toboolean(L, 9), lua_toboolean(L, 10)));
     return 1;
 }
@@ -970,7 +985,7 @@ void openHostLibs(lua_State* L, HostConfig* cfg) {
     lua_setglobal(L, "mem");
 
     static const luaL_Reg fbf[] = {
-        {"new", f_new}, {"free", f_free}, {"size", f_size}, {"resize", f_resize}, {"clip", f_clip},
+        {"new", f_new}, {"free", f_free}, {"size", f_size}, {"resize", f_resize}, {"clip", f_clip}, {"changed", f_changed},
         {"patblt", f_patblt}, {"bitblt", f_bitblt}, {"stretchblt", f_stretchblt}, {"line", f_line},
         {"pixel", f_pixel}, {"dib", f_dib}, {"bits", f_bits}, {"save_bmp", f_save_bmp}, {"font", f_font},
         {"text", f_text}, {"text_width", f_text_width}, {"char_width", f_char_width}, {nullptr, nullptr}};
